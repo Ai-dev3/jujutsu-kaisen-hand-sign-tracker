@@ -1,3 +1,5 @@
+from find_camera import CAMERA_INDEX, image_files
+from camera_basics import csv_header, expected_hand_count, pose_row, palm_length
 import cv2
 import time
 from pathlib import Path
@@ -6,12 +8,17 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-import csv
-import math
+import joblib
 
-import joblib;
+import numpy as np
+from PIL import Image, ImageSequence
+
 
 MAX_DIST = 1.0
+EXTRA_CUTOFF = 1.4
+
+playing_label = None
+play_until = 0.0
 
 #finding the model
 model_path = (Path(__file__).resolve().parent/ "Models" / "hand_landmarker.task")
@@ -23,57 +30,13 @@ options = vision.HandLandmarkerOptions(base_options=python.BaseOptions(model_ass
 landmarker = vision.HandLandmarker.create_from_options(options)
 last_timestamp = -1
 
-labels = {
-    1 : "Infinite Void",
-    2 : "Malevolent Shrine",
-    3 : "thumbs up",
-    4 : "thumbs down",
-}
-data_folder = Path(__file__).resolve().parent / "data"
-data_folder.mkdir(exist_ok=True)
-csv_path = data_folder / "sample.csv"
-
-
-feature_names = [
-    f"hand{hand_num}_point{point_num}_{axis}"
-    for hand_num in (1,2)
-    for point_num in range(21)
-    for axis in ("x","y","z")
-    
-]
-csv_header = (
-    ["label", "hand1_present"]
-    + feature_names[:63]
-    + ["hand2_present"]
-    + feature_names[63:]
-)
-
-def hand_features(hand):
-    wrist = hand[0]
-    middle_base = hand[9]
-
-    #everyones ands are different size so use scale for accuracy
-    scale = math.hypot(middle_base.x - wrist.x, middle_base.y - wrist.y)
-
-    if scale < .00001:
-        return None
-    features = []
-    for point in hand:
-        features.extend([(point.x - wrist.x)/scale,(point.y - wrist.y)/scale,(point.z - wrist.z)/scale, ])
-    return features
-
-
 
 
 root = Path(__file__).resolve().parent
 classifier = joblib.load(root / "Models" / "sign_classifier.joblib")
+if classifier.n_features_in_ != len(csv_header) - 1:
+    raise SystemExit("Collect the new wrist-distance samples and run python train.py first.")
 
-image_files = {
-    "Infinite Void": "Gojo_Domain.gif",
-    "Malevolent Shrine": "Sukuna_Domain.gif",
-    "thumbs down": "thumbs-down.jpg",
-    "thumbs up": "thumbs-up.jpg",
-}
 
 pictures = {}
 for label, filename in image_files.items():
@@ -82,7 +45,14 @@ for label, filename in image_files.items():
     if picture is None:
         raise FileNotFoundError(f"Couldn't read this picture: {path}")
     pictures[label] = picture
-camera = cv2.VideoCapture(0) #stores camera connect. 0 is usually default. My webcam unfortunately does not work
+
+
+
+
+
+
+camera = cv2.VideoCapture(CAMERA_INDEX) #stores camera connect. 0 is usually default. My webcam unfortunately does not work
+
 
 
 
@@ -139,49 +109,64 @@ while True:
         thumb_y = int(thumb_tip.y * height)
 
 
-       # 1. Put the hands in the same left-to-right order used during training.
-    hands = sorted(
-        result.hand_landmarks,
-        key=lambda hand: sum(point.x for point in hand) / len(hand)
-    )
 
-    # 2. Build one sample for this frame.
+
+    now = time.monotonic()
+    if playing_label is not None and now >= play_until:
+        playing_label = None
+
+    # Build exactly the same measurements used in the saved samples.
+    hands = result.hand_landmarks
+    row = pose_row(hands)
     predicted_label = None
-    if hands:
-        slots = [hand_features(hand) for hand in hands]
+    if row is not None and playing_label is None:
+        # IF I need this part of the code again to make it look nicer. Make an empty debug string each frame, make a check if one hand is on screen and then append that string to overlay.
+        # if len(hands) == 1:
+        #     palm_scale = palm_length(hands[0])
+        #   largest_feature = max(abs(value)  for value in row)
+        candidate = classifier.predict([row])[0]
+        distances, _ = classifier.kneighbors([row], n_neighbors=3)
+        third_dist = distances[0][-1]
+        agreement = classifier.predict_proba([row])[0].max()
+        hand_count_ok = len(hands) == expected_hand_count(candidate)
+        cutoff = MAX_DIST
+        if candidate in ("Malevolent Shrine", "black flash"):
+            cutoff = EXTRA_CUTOFF
+        
+        if (candidate in pictures and hand_count_ok
+                and agreement == 1.0 and third_dist <= cutoff):
+            predicted_label = candidate
 
-        if all(features is not None for features in slots):
-            row = []
-            for features in slots:
-                row.append(1)          # This hand is present.
-                row.extend(features)   # Its 63 landmark measurements.
-
-            if len(slots) == 1:
-                row.append(0)          # Second hand is absent.
-                row.extend([0.0] * 63)
-
-            candidate = classifier.predict([row])[0]
-
-            # Find the three training poses closest to this live pose
-            distance, filler = classifier.kneighbors([row], n_neighbors=3)
-            third_dist = distance[0][-1]
-
-            #1.0 means all 3 neighbors voted the same
-            votes = classifier.predict_proba([row])[0]
-            agree = votes.max()
-            expected_hands = 2 if candidate == "Malevolent Shrine" else 1
-            if (len(hands) == expected_hands and agree == 1.0 and third_dist <= MAX_DIST):
-                predicted_label = candidate
-            #temp figure out max distance
-            cv2.putText(frame, f"{candidate} | distance: {third_dist:.2f}/{MAX_DIST:.2f}"
-                        f"Vote: {agree:.2f} Hands OK: {expected_hands} ",
-                        (10, height - 15), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.45, (255, 255, 255), 1, cv2.LINE_AA)
+        cv2.putText(
+            frame, f"{candidate} | KNN: {third_dist:.3f} | Wrist gap: {row[-1]:.2f} | Agreement: {agreement:.4f} | Hands: {hand_count_ok}",
+            (10, height - 15), cv2.FONT_HERSHEY_SIMPLEX,
+            0.45, (255, 255, 255), 1, cv2.LINE_AA,
+        )
 
 
+    #GIF Playing
+    if playing_label is None:
+        match predicted_label:
+            case "black flash":
+                playing_label = predicted_label
+                play_until = now + 2.0
+            case  "Malevolent Shrine":
+                playing_label = predicted_label
+                play_until = now + 2.0
+            case "Infinite Void":
+                playing_label = predicted_label
+                play_until = now + 2.0
+            case "pure love":
+                playing_label = predicted_label
+                play_until = now + 2.0
+            case "Toad":
+                playing_label = predicted_label
+                play_until = now + 2.0
+    display_label = playing_label or predicted_label
+    
     # 3. Use the predicted label to choose and draw its picture.
-    if predicted_label is not None:
-        picture = pictures[predicted_label]
+    if display_label is not None:
+        picture = pictures[display_label]
         pic_h, pic_w = picture.shape[:2]
 
         scale = min((width / 3) / pic_w, (height / 3) / pic_h)
@@ -189,7 +174,7 @@ while True:
         h = max(1, int(pic_h * scale))
         frame[0:h, width - w:width] = cv2.resize(picture, (w, h))
 
-    status = predicted_label if predicted_label is not None else "Make a hand sign"
+    status = display_label if display_label is not None else "Make a hand sign"
     cv2.putText(frame, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
                 0.7, (0, 255, 255), 2, cv2.LINE_AA)
 
