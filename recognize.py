@@ -37,14 +37,33 @@ classifier = joblib.load(root / "Models" / "sign_classifier.joblib")
 if classifier.n_features_in_ != len(csv_header) - 1:
     raise SystemExit("Collect the new wrist-distance samples and run python train.py first.")
 
-
+animations = {}
 pictures = {}
+#loading pictures / GIFS
 for label, filename in image_files.items():
     path = root / "images" / filename
     picture = cv2.imread(str(path))
     if picture is None:
         raise FileNotFoundError(f"Couldn't read this picture: {path}")
     pictures[label] = picture
+
+    if path.suffix.lower() == ".gif":
+        frames =[]
+        end_times = []
+        total = 0.0
+
+        with Image.open(path) as gif:
+            for gif_frame in ImageSequence.Iterator(gif):
+                rgb = np.array(gif_frame.convert("RGB"))
+                frames.append(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+
+                duration_ms = gif_frame.info.get("duration") or 100
+                total += duration_ms / 1000
+                end_times.append(total)
+
+            animations[label] = (frames, end_times)
+            print(f"{label}: {len(frames)} frames, {total:.2f}s")
+
 
 
 
@@ -66,6 +85,10 @@ while True:
     frame = cv2.flip(frame, 1)
 
     height, width = frame.shape[:2]
+    box_w = width * 2 // 3
+    box_h = height // 2
+    left = (width - box_w) //2
+    top = (height - box_h) // 2
     #convert Open CV's BGR colors into RGB for MediaPipe
     rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
@@ -145,39 +168,44 @@ while True:
 
 
     #GIF Playing
-    if playing_label is None:
-        match predicted_label:
-            case "black flash":
-                playing_label = predicted_label
-                play_until = now + 2.0
-            case  "Malevolent Shrine":
-                playing_label = predicted_label
-                play_until = now + 2.0
-            case "Infinite Void":
-                playing_label = predicted_label
-                play_until = now + 2.0
-            case "pure love":
-                playing_label = predicted_label
-                play_until = now + 2.0
-            case "Toad":
-                playing_label = predicted_label
-                play_until = now + 2.0
+    if playing_label is None and predicted_label in animations:
+        playing_label = predicted_label
+        play_started = now
+        _, end_times = animations[playing_label]
+        play_until = play_started +  max(2.0, end_times[-1])
     display_label = playing_label or predicted_label
     
     # 3. Use the predicted label to choose and draw its picture.
     if display_label is not None:
         picture = pictures[display_label]
+        if playing_label is not None:
+            frames, end_times = animations[playing_label]
+            elapsed = now - play_started
+
+            for index, end_time in enumerate(end_times):
+                if elapsed < end_time:
+                    picture = frames[index]
+                    break
         pic_h, pic_w = picture.shape[:2]
 
-        scale = min((width / 3) / pic_w, (height / 3) / pic_h)
-        w = max(1, int(pic_w * scale))
-        h = max(1, int(pic_h * scale))
-        frame[0:h, width - w:width] = cv2.resize(picture, (w, h))
+        scale = max(box_w / pic_w, box_h / pic_h)
+        
+        w = max(box_w, int(pic_w * scale))
+        h = max(box_h, int(pic_h * scale))
+    # Making the gif fit inside the square
+        resized = cv2.resize(picture, (w,h))
+
+        crop_x = (w - box_w) //2
+        crop_y = (h - box_h) //2
+        cropped = resized[crop_y:crop_y + box_h, crop_x:crop_x + box_w]
+        frame[top:top + box_h, left:left + box_w] = cropped
 
     status = display_label if display_label is not None else "Make a hand sign"
-    cv2.putText(frame, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
+    cv2.putText(frame, status, (left, top - 8), cv2.FONT_HERSHEY_SIMPLEX,
                 0.7, (0, 255, 255), 2, cv2.LINE_AA)
+    
 
+    cv2.rectangle(frame, (left,top), (left+box_w, top+box_h),(0,255,0), 2)
     cv2.imshow("My camera", frame)
     if cv2.waitKey(1) == ord("q"):
         break
