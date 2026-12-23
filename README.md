@@ -1,4 +1,4 @@
-# Hand Sign Tracker
+# Jujutsu Kaisen Hand Sign Tracker
 
 A Windows webcam app that recognizes five static hand poses inspired by *Jujutsu Kaisen* and plays a matching GIF. I built the data collector, trained a 3-nearest-neighbors classifier on 158 labeled poses, and connected the model to a live OpenCV preview.
 
@@ -13,8 +13,8 @@ https://github.com/user-attachments/assets/ec8631a6-a5fb-48c0-8821-a66bd7984564
 Clone the repository and open PowerShell in the project folder. The bundled classifier, MediaPipe model, and GIFs let you try the demo right away.
 
 ```powershell
-git clone https://github.com/Ai-dev3/Computer-Vision.git
-cd Computer-Vision
+git clone https://github.com/Ai-dev3/jujutsu-kaisen-hand-sign-tracker.git
+cd jujutsu-kaisen-hand-sign-tracker
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe recognize.py
