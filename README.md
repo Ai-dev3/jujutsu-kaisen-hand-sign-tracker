@@ -73,7 +73,7 @@ These checks run without a webcam. They cover pose feature layout, wrist spacing
 
 On the included 158-sample dataset, the training script classified **40 of 40 held-out samples correctly** on its random split. This measures classification within the collected dataset. A separate recording session or an unseen person would provide a stronger test of live performance.
 
-Camera viewpoint, hand rotation, and overlapping fingers can change the tracked landmarks. The model covers the five listed static poses, and unfamiliar poses can still pass the live checks. The split score measures label predictions before the live acceptance checks.
+Camera viewpoint, hand rotation, and overlapping fingers can change the tracked landmarks. The model covers the five listed static poses. The split score measures label predictions before the live acceptance checks.
 
 The hand tracker is Google’s [MediaPipe Hand Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker).
 
