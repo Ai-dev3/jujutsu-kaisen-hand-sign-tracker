@@ -4,9 +4,9 @@ A Windows webcam app that recognizes five static hand poses inspired by *Jujutsu
 
 ## Watch the demo
 
-[![A hand sign on the left triggers its matching animation on the right](docs/jjk-hand-tracker-preview.gif)](docs/jjk-hand-tracker-demo.mp4?raw=true)
+https://github.com/user-attachments/assets/ec8631a6-a5fb-48c0-8821-a66bd7984564
 
-[Watch the full demo (39 seconds, MP4)](docs/jjk-hand-tracker-demo.mp4?raw=true)
+[Download the full-quality MP4 (39 seconds)](docs/jjk-hand-tracker-demo.mp4?raw=true)
 
 ## Run the demo
 
