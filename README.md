@@ -2,7 +2,11 @@
 
 A Windows webcam app that recognizes five static hand poses inspired by *Jujutsu Kaisen* and plays a matching GIF. I built the data collector, trained a 3-nearest-neighbors classifier on 158 labeled poses, and connected the model to a live OpenCV preview.
 
-![Wrist-centered landmarks for the five supported poses](docs/pose-preview.png)
+## Watch the demo
+
+[![A hand sign on the left triggers its matching animation on the right](docs/jjk-hand-tracker-preview.gif)](docs/jjk-hand-tracker-demo.mp4?raw=true)
+
+[Watch the full demo (39 seconds, MP4)](docs/jjk-hand-tracker-demo.mp4?raw=true)
 
 ## Run the demo
 
@@ -21,6 +25,8 @@ The project was developed with Python 3.12 on Windows. `requirements.txt` pins t
 If the wrong camera opens, run `.\.venv\Scripts\python.exe find_camera.py` and set `CAMERA_INDEX` in [find_camera.py](find_camera.py) to a working index. The scanner reports devices that return frames. If Windows cannot see the built-in webcam, check Windows Camera or Device Manager first.
 
 ## Supported poses
+
+![Wrist-centered landmarks for the five supported poses](docs/pose-preview.png)
 
 | Sign | Visible hands | Collection key |
 | --- | ---: | --- |
